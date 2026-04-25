@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FormSketch — 4View to 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e10;
+    --bg2: #16161a;
+    --bg3: #1e1e24;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #f0efe8;
+    --text2: rgba(240,239,232,0.45);
+    --text3: rgba(240,239,232,0.22);
+    --accent: #c8ff57;
+    --accent2: #4af0b8;
+    --accent3: #ff6b4a;
+    --canvas-bg: #111114;
+    --canvas-bg2: #13131a;
+    --view-label: rgba(255,255,255,0.18);
+    --panel-w: 300px;
+    --header-h: 52px;
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: var(--header-h);
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 20px;
+    padding: 0 20px;
+    z-index: 100;
+  }
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: 15px;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+  }
+  .logo span { color: var(--text2); font-weight: 400; }
+  .header-sep { width: 1px; height: 20px; background: var(--border2); }
+  .header-info {
+    font-size: 10px; color: var(--text3); letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .mode-toggle {
+    display: flex; border: 1px solid var(--border2); border-radius: 6px; overflow: hidden;
+  }
+  .mode-btn {
+    background: none; border: none; color: var(--text2);
+    font-family: 'DM Mono', monospace; font-size: 10px;
+    padding: 5px 10px; cursor: pointer; letter-spacing: 0.06em;
+    transition: all 0.15s;
+  }
+  .mode-btn.active { background: var(--accent); color: #000; font-weight: 500; }
+  .mode-btn:hover:not(.active) { color: var(--text); background: rgba(255,255,255,0.05); }
+
+  /* ── MAIN LAYOUT ── */
+  main {
+    position: fixed;
+    top: var(--header-h); left: 0; right: 0; bottom: 0;
+    display: flex;
+  }
+
+  /* ── LEFT PANEL ── */
+  .panel {
+    width: var(--panel-w);
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .panel-section {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-label {
+    font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--text3); margin-bottom: 12px;
+  }
+
+  /* tool buttons */
+  .tool-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; }
+  .tool-btn {
+    aspect-ratio: 1; border-radius: 8px;
+    border: 1px solid var(--border2);
+    background: var(--bg3);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    cursor: pointer; transition: all 0.15s;
+    color: var(--text2); font-size: 9px; letter-spacing: 0.04em;
+  }
+  .tool-btn svg { width: 18px; height: 18px; }
+  .tool-btn:hover { border-color: var(--border2); color: var(--text); background: rgba(255,255,255,0.06); }
+  .tool-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(200,255,87,0.08); }
+
+  /* sliders */
+  .slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .slider-label { font-size: 10px; color: var(--text2); min-width: 70px; letter-spacing: 0.04em; }
+  .slider-val { font-size: 10px; color: var(--accent); min-width: 24px; text-align: right; }
+  input[type=range] {
+    flex: 1; -webkit-appearance: none; appearance: none;
+    height: 3px; background: var(--border2); border-radius: 2px; outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 13px; height: 13px;
+    border-radius: 50%; background: var(--accent); cursor: pointer;
+    box-shadow: 0 0 0 2px rgba(200,255,87,0.2);
+    transition: box-shadow 0.15s;
+  }
+  input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(200,255,87,0.3); }
+
+  /* color chips */
+  .color-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .color-chip {
+    width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; transition: all 0.15s;
+  }
+  .color-chip.active { border-color: var(--text); transform: scale(1.15); }
+
+  /* action buttons */
+  .action-btn {
+    width: 100%; padding: 10px;
+    border-radius: 8px; border: 1px solid var(--border2);
+    background: var(--bg3); color: var(--text2);
+    font-family: 'DM Mono', monospace; font-size: 10px;
+    letter-spacing: 0.08em; cursor: pointer;
+    transition: all 0.15s; text-transform: uppercase;
+    margin-bottom: 5px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .action-btn:hover { border-color: var(--border2); color: var(--text); background: rgba(255,255,255,0.05); }
+  .action-btn.primary {
+    border-color: var(--accent); color: #000; background: var(--accent);
+    font-weight: 500;
+  }
+  .action-btn.primary:hover { background: #d9ff6e; }
+  .action-btn.secondary { border-color: rgba(74,240,184,0.4); color: var(--accent2); }
+  .action-btn.secondary:hover { background: rgba(74,240,184,0.08); }
+  .action-btn.danger { border-color: rgba(255,107,74,0.3); color: var(--accent3); }
+  .action-btn.danger:hover { background: rgba(255,107,74,0.08); }
+
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+
+  /* ── STATUS ── */
+  .status-area { padding: 12px 16px; margin-top: auto; }
+  .status-line {
+    font-size: 9px; color: var(--text3); letter-spacing: 0.06em; line-height: 1.7;
+  }
+  .status-line span { color: var(--accent); }
+
+  /* ── VIEW GRID ── */
+  .view-area {
+    flex: 1; display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  .view-cell {
+    position: relative; background: var(--canvas-bg);
+    overflow: hidden;
+  }
+  .view-cell.view-3d { background: var(--canvas-bg2); }
+
+  .view-tag {
+    position: absolute; top: 10px; left: 12px;
+    font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--view-label); z-index: 10; pointer-events: none;
+    font-family: 'Syne', sans-serif; font-weight: 600;
+  }
+  .view-tag.tag-3d { color: rgba(200,255,87,0.4); }
+
+  .view-canvas {
+    width: 100%; height: 100%;
+    display: block; cursor: crosshair;
+  }
+  .view-3d .view-canvas { cursor: grab; }
+  .view-3d .view-canvas:active { cursor: grabbing; }
+
+  /* axis indicator */
+  .axis-overlay {
+    position: absolute; bottom: 10px; right: 10px;
+    width: 42px; height: 42px; pointer-events: none; opacity: 0.5;
+  }
+
+  /* crosshair guide */
+  .crosshair {
+    position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  }
+  .crosshair::before, .crosshair::after {
+    content: ''; position: absolute; background: rgba(255,255,255,0.04);
+  }
+  .crosshair::before { left: 50%; top: 0; width: 1px; height: 100%; }
+  .crosshair::after { top: 50%; left: 0; height: 1px; width: 100%; }
+
+  /* ── RANDOM SEED DISPLAY ── */
+  .seed-display {
+    font-size: 9px; color: var(--text3); font-family: 'DM Mono', monospace;
+    letter-spacing: 0.06em; margin-top: 6px; text-align: center;
+  }
+  .seed-display span { color: var(--accent2); }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(60px);
+    background: var(--bg3); border: 1px solid var(--border2);
+    color: var(--text); font-size: 11px; letter-spacing: 0.06em;
+    padding: 8px 16px; border-radius: 8px;
+    transition: transform 0.3s cubic-bezier(0.16,1,0.3,1), opacity 0.3s;
+    opacity: 0; z-index: 999; pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+  /* scrollbar */
+  .panel::-webkit-scrollbar { width: 4px; }
+  .panel::-webkit-scrollbar-track { background: transparent; }
+  .panel::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">FormSketch <span>/ 4V→3D</span></div>
+  <div class="header-sep"></div>
+  <div class="header-info">Silhouette Intersection Engine</div>
+  <div class="header-right">
+    <div class="mode-toggle">
+      <button class="mode-btn active" id="modeSolid">SOLID</button>
+      <button class="mode-btn" id="modeWire">WIRE</button>
+      <button class="mode-btn" id="modeClay">CLAY</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT PANEL -->
+  <aside class="panel">
+
+    <div class="panel-section">
+      <div class="panel-label">Drawing Tool</div>
+      <div class="tool-grid">
+        <button class="tool-btn active" id="toolPen" title="펜">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/></svg>
+          PEN
+        </button>
+        <button class="tool-btn" id="toolEraser" title="지우개">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42"/></svg>
+          ERASE
+        </button>
+        <button class="tool-btn" id="toolFill" title="채우기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 4.5a.75.75 0 01.721.544l.813 2.846a3.75 3.75 0 002.576 2.576l2.846.813a.75.75 0 010 1.442l-2.846.813a3.75 3.75 0 00-2.576 2.576l-.813 2.846a.75.75 0 01-1.442 0l-.813-2.846a3.75 3.75 0 00-2.576-2.576l-2.846-.813a.75.75 0 010-1.442l2.846-.813A3.75 3.75 0 007.466 7.89l.813-2.846A.75.75 0 019 4.5z"/></svg>
+          FILL
+        </button>
+        <button class="tool-btn" id="toolClear1" title="이 뷰 초기화">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+          CLR
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">Brush</div>
+      <div class="slider-row">
+        <span class="slider-label">Size</span>
+        <input type="range" id="brushSize" min="2" max="40" value="12" step="1">
+        <span class="slider-val" id="brushSizeVal">12</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Opacity</span>
+        <input type="range" id="brushOpacity" min="20" max="100" value="100" step="5">
+        <span class="slider-val" id="brushOpacityVal">100</span>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">Stroke Color</div>
+      <div class="color-row" id="colorRow">
+        <div class="color-chip active" data-color="#f0efe8" style="background:#f0efe8"></div>
+        <div class="color-chip" data-color="#c8ff57" style="background:#c8ff57"></div>
+        <div class="color-chip" data-color="#4af0b8" style="background:#4af0b8"></div>
+        <div class="color-chip" data-color="#ff6b4a" style="background:#ff6b4a"></div>
+        <div class="color-chip" data-color="#8b9fe8" style="background:#8b9fe8"></div>
+        <div class="color-chip" data-color="#ffcc44" style="background:#ffcc44"></div>
+        <div class="color-chip" data-color="#ff70a0" style="background:#ff70a0"></div>
+        <div class="color-chip" data-color="#888" style="background:#555"></div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">Generate</div>
+      <button class="action-btn primary" id="generateBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-14 9V3z"/></svg>
+        BUILD 3D
+      </button>
+      <div class="btn-row" style="margin-top:5px;">
+        <button class="action-btn secondary" id="randomBtn">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.59 4.59A2 2 0 1111 8H2m10.59 11.41A2 2 0 1014 16H2m15.73-8.27A2.5 2.5 0 1119.5 12H2"/></svg>
+          MUTATE
+        </button>
+        <button class="action-btn danger" id="clearAllBtn">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+          CLEAR
+        </button>
+      </div>
+      <div class="seed-display" id="seedDisplay">seed — <span>none</span></div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">3D Options</div>
+      <div class="slider-row">
+        <span class="slider-label">Resolution</span>
+        <input type="range" id="gridRes" min="20" max="80" value="48" step="4">
+        <span class="slider-val" id="gridResVal">48</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Smooth</span>
+        <input type="range" id="smoothness" min="0" max="10" value="3" step="1">
+        <span class="slider-val" id="smoothnessVal">3</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Mutation</span>
+        <input type="range" id="mutationAmt" min="0" max="100" value="35" step="5">
+        <span class="slider-val" id="mutationAmtVal">35</span>
+      </div>
+    </div>
+
+    <div class="status-area">
+      <div class="status-line" id="statusLine">
+        READY — draw silhouettes in 3 views
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- VIEW GRID -->
+  <div class="view-area" id="viewArea">
+
+    <div class="view-cell" id="cellFront">
+      <div class="view-tag">FRONT</div>
+      <div class="crosshair"></div>
+      <canvas class="view-canvas" id="cvFront"></canvas>
+    </div>
+
+    <div class="view-cell" id="cellSide">
+      <div class="view-tag">SIDE — LEFT</div>
+      <div class="crosshair"></div>
+      <canvas class="view-canvas" id="cvSide"></canvas>
+    </div>
+
+    <div class="view-cell" id="cellTop">
+      <div class="view-tag">TOP — PLAN</div>
+      <div class="crosshair"></div>
+      <canvas class="view-canvas" id="cvTop"></canvas>
+    </div>
+
+    <div class="view-cell view-3d" id="cell3d">
+      <div class="view-tag tag-3d">3D — PERSPECTIVE</div>
+      <canvas class="view-canvas" id="cv3d"></canvas>
+      <svg class="axis-overlay" id="axisOverlay" viewBox="0 0 42 42">
+        <line x1="21" y1="21" x2="36" y2="28" stroke="#e05" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="21" y1="21" x2="6" y2="28" stroke="#0d5" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="21" y1="21" x2="21" y2="6" stroke="#05e" stroke-width="1.5" stroke-linecap="round"/>
+        <text x="38" y="31" fill="#e05" font-size="7" font-family="monospace">X</text>
+        <text x="1" y="31" fill="#0d5" font-size="7" font-family="monospace">Z</text>
+        <text x="19" y="5" fill="#05e" font-size="7" font-family="monospace">Y</text>
+      </svg>
+    </div>
+
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function() {
+'use strict';
+
+// ── STATE ──
+let currentTool = 'pen';
+let currentColor = '#f0efe8';
+let brushSize = 12;
+let brushOpacity = 1.0;
+let activeView = null;
+let drawingData = { front: null, side: null, top: null };
+let renderMode = 'solid';
+let currentSeed = null;
+
+// ── CANVAS SETUP ──
+const viewIds = ['Front', 'Side', 'Top'];
+const canvases = {};
+const ctxs = {};
+
+function resizeCanvases() {
+  viewIds.forEach(v => {
+    const key = v.toLowerCase();
+    const cell = document.getElementById('cell' + v);
+    const cv = document.getElementById('cv' + v);
+    const r = cell.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    // Set backing store size to CSS size (no DPR scaling — we correct coords via getBoundingClientRect)
+    cv.width = Math.floor(r.width);
+    cv.height = Math.floor(r.height);
+    cv.style.width = r.width + 'px';
+    cv.style.height = r.height + 'px';
+    const ctx = cv.getContext('2d');
+    canvases[key] = cv;
+    ctxs[key] = ctx;
+    drawGrid(ctx, cv.width, cv.height);
+  });
+}
+
+function drawGrid(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#111114';
+  ctx.fillRect(0, 0, w, h);
+
+  // subtle dot grid
+  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  const step = 20;
+  for (let x = step; x < w; x += step) {
+    for (let y = step; y < h; y += step) {
+      ctx.fillRect(x-0.5, y-0.5, 1, 1);
+    }
+  }
+  // center cross
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.lineWidth = 0.5;
+  ctx.setLineDash([3,6]);
+  ctx.beginPath(); ctx.moveTo(w/2,0); ctx.lineTo(w/2,h); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,h/2); ctx.lineTo(w,h/2); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function restoreDrawing(viewKey) {
+  if (!drawingData[viewKey]) return;
+  const cv = canvases[viewKey];
+  const ctx = ctxs[viewKey];
+  drawGrid(ctx, cv.width, cv.height);
+  const img = new Image();
+  img.onload = () => { ctx.drawImage(img, 0, 0, cv.width, cv.height); };
+  img.src = drawingData[viewKey];
+}
+
+// ── DRAWING ──
+function getPos(e, cv) {
+  const r = cv.getBoundingClientRect();
+  const src = e.touches ? e.touches[0] : e;
+  return {
+    x: src.clientX - r.left,
+    y: src.clientY - r.top
+  };
+}
+
+let lastPos = null;
+let isDrawing = false;
+
+function startDraw(e, viewKey) {
+  isDrawing = true;
+  activeView = viewKey;
+  const cv = canvases[viewKey];
+  const ctx = ctxs[viewKey];
+  lastPos = getPos(e, cv);
+
+  if (currentTool === 'fill') {
+    const r = cv.getBoundingClientRect();
+    ctx.globalAlpha = brushOpacity;
+    ctx.fillStyle = currentColor;
+    ctx.fillRect(0, 0, r.width, r.height);
+    ctx.globalAlpha = 1;
+    saveDrawing(viewKey);
+    return;
+  }
+
+  ctx.beginPath();
+  ctx.arc(lastPos.x, lastPos.y, brushSize/2, 0, Math.PI*2);
+  if (currentTool === 'eraser') {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,1)';
+  } else {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = brushOpacity;
+    ctx.fillStyle = currentColor;
+  }
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
+function moveDraw(e, viewKey) {
+  if (!isDrawing || activeView !== viewKey) return;
+  e.preventDefault && e.preventDefault();
+  const cv = canvases[viewKey];
+  const ctx = ctxs[viewKey];
+  const p = getPos(e, cv);
+
+  ctx.lineWidth = brushSize;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (currentTool === 'eraser') {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.strokeStyle = 'rgba(0,0,0,1)';
+  } else {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = brushOpacity;
+    ctx.strokeStyle = currentColor;
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(lastPos.x, lastPos.y);
+  ctx.lineTo(p.x, p.y);
+  ctx.stroke();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  lastPos = p;
+}
+
+function endDraw(viewKey) {
+  if (!isDrawing) return;
+  isDrawing = false;
+  if (activeView === viewKey) saveDrawing(viewKey);
+  activeView = null;
+}
+
+function saveDrawing(viewKey) {
+  drawingData[viewKey] = canvases[viewKey].toDataURL();
+}
+
+function attachDrawListeners() {
+  viewIds.forEach(v => {
+    const key = v.toLowerCase();
+    const cv = canvases[key];
+    if (!cv) return;
+    cv.addEventListener('mousedown', e => startDraw(e, key));
+    cv.addEventListener('mousemove', e => moveDraw(e, key));
+    cv.addEventListener('mouseup', () => endDraw(key));
+    cv.addEventListener('mouseleave', () => { if(isDrawing && activeView===key) endDraw(key); });
+    cv.addEventListener('touchstart', e => startDraw(e, key), {passive:false});
+    cv.addEventListener('touchmove', e => moveDraw(e, key), {passive:false});
+    cv.addEventListener('touchend', () => endDraw(key));
+  });
+}
+
+// ── THREE.JS 3D ──
+let scene, camera, renderer, mesh, meshGroup;
+let rotX = 0.4, rotY = 0.5;
+let isDragging3d = false;
+let prevMouse3d = {x:0,y:0};
+let animId;
+
+const cv3d = document.getElementById('cv3d');
+
+function initThree() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x13131a);
+
+  const cell = document.getElementById('cell3d');
+  const r = cell.getBoundingClientRect();
+  camera = new THREE.PerspectiveCamera(42, r.width / r.height, 0.05, 100);
+  camera.position.set(0, 0.2, 3.5);
+
+  renderer = new THREE.WebGLRenderer({ canvas: cv3d, antialias: true });
+  renderer.setSize(r.width, r.height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  cv3d.style.width = r.width + 'px';
+  cv3d.style.height = r.height + 'px';
+
+  meshGroup = new THREE.Group();
+  scene.add(meshGroup);
+
+  addLights();
+  addFloor();
+  animate3d();
+  setup3dDrag();
+}
+
+function addLights() {
+  scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+
+  const key = new THREE.DirectionalLight(0xffffff, 1.2);
+  key.position.set(2, 4, 3);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024,1024);
+  scene.add(key);
+
+  const fill = new THREE.DirectionalLight(0x8899cc, 0.5);
+  fill.position.set(-3, 1, -1);
+  scene.add(fill);
+
+  const rim = new THREE.DirectionalLight(0xc8ff57, 0.3);
+  rim.position.set(0, -2, -3);
+  scene.add(rim);
+
+  // subtle point lights
+  const p1 = new THREE.PointLight(0x4af0b8, 0.4, 8);
+  p1.position.set(-2, 2, 2);
+  scene.add(p1);
+}
+
+function addFloor() {
+  const geo = new THREE.PlaneGeometry(10, 10);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x1a1a22, roughness: 1, metalness: 0
+  });
+  const floor = new THREE.Mesh(geo, mat);
+  floor.rotation.x = -Math.PI/2;
+  floor.position.y = -1.2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+}
+
+function animate3d() {
+  animId = requestAnimationFrame(animate3d);
+  if (meshGroup) {
+    meshGroup.rotation.y += 0.003;
+  }
+  renderer.render(scene, camera);
+}
+
+function setup3dDrag() {
+  cv3d.addEventListener('mousedown', e => {
+    isDragging3d = true;
+    prevMouse3d = {x:e.clientX,y:e.clientY};
+    cancelAnimationFrame(animId);
+  });
+  window.addEventListener('mousemove', e => {
+    if (!isDragging3d) return;
+    const dx = e.clientX - prevMouse3d.x;
+    const dy = e.clientY - prevMouse3d.y;
+    if (meshGroup) {
+      meshGroup.rotation.y += dx * 0.008;
+      meshGroup.rotation.x += dy * 0.008;
+      meshGroup.rotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, meshGroup.rotation.x));
+    }
+    prevMouse3d = {x:e.clientX,y:e.clientY};
+  });
+  window.addEventListener('mouseup', () => {
+    if (isDragging3d) {
+      isDragging3d = false;
+      // resume gentle rotation
+      animId = requestAnimationFrame(animate3d);
+    }
+  });
+
+  // touch
+  cv3d.addEventListener('touchstart', e => {
+    isDragging3d = true;
+    prevMouse3d = {x:e.touches[0].clientX,y:e.touches[0].clientY};
+    cancelAnimationFrame(animId);
+  }, {passive:true});
+  cv3d.addEventListener('touchmove', e => {
+    if (!isDragging3d || !meshGroup) return;
+    const dx = e.touches[0].clientX - prevMouse3d.x;
+    const dy = e.touches[0].clientY - prevMouse3d.y;
+    meshGroup.rotation.y += dx * 0.01;
+    meshGroup.rotation.x += dy * 0.01;
+    prevMouse3d = {x:e.touches[0].clientX,y:e.touches[0].clientY};
+  }, {passive:true});
+  cv3d.addEventListener('touchend', () => {
+    isDragging3d = false;
+    animId = requestAnimationFrame(animate3d);
+  });
+
+  // scroll to zoom
+  cv3d.addEventListener('wheel', e => {
+    e.preventDefault();
+    camera.position.z = Math.max(1, Math.min(8, camera.position.z + e.deltaY * 0.005));
+  }, {passive:false});
+}
+
+// ── SILHOUETTE EXTRACTION ──
+// 1) Downsample canvas to RES×RES
+// 2) Mark stroke pixels (bright on dark bg) as walls
+// 3) Flood-fill from all 4 edges → outside region
+// 4) Non-outside, non-wall pixels = interior of silhouette
+// Returns Float32Array mask where 1.0 = inside form, 0.0 = outside
+function extractMask(cv, ctx) {
+  const RES = 64;
+  const W = cv.width, H = cv.height;
+  const imgData = ctx.getImageData(0, 0, W, H).data;
+
+  // Step 1: downsample to RES×RES binary (wall = stroke pixel)
+  const wall = new Uint8Array(RES * RES); // 1 = stroke/wall
+  const cw = W / RES, ch = H / RES;
+  for (let gy = 0; gy < RES; gy++) {
+    for (let gx = 0; gx < RES; gx++) {
+      let maxBright = 0;
+      const x0 = Math.floor(gx*cw), x1 = Math.floor((gx+1)*cw);
+      const y0 = Math.floor(gy*ch), y1 = Math.floor((gy+1)*ch);
+      for (let py = y0; py < y1; py++) {
+        for (let px = x0; px < x1; px++) {
+          const i = (py*W + px)*4;
+          const b = (imgData[i] + imgData[i+1] + imgData[i+2]) / 3;
+          if (b > maxBright) maxBright = b;
+        }
+      }
+      // bg = ~17-20 brightness. Strokes are noticeably brighter.
+      wall[gy*RES + gx] = maxBright > 35 ? 1 : 0;
+    }
+  }
+
+  // Step 2: flood-fill "outside" from all border cells
+  // outside[i] = 1 means this cell is reachable from outside (= not part of form)
+  const outside = new Uint8Array(RES * RES);
+  const queue = [];
+  const enqueue = (x, y) => {
+    const idx = y*RES + x;
+    if (x < 0 || x >= RES || y < 0 || y >= RES) return;
+    if (outside[idx] || wall[idx]) return;
+    outside[idx] = 1;
+    queue.push(x, y);
+  };
+  for (let i = 0; i < RES; i++) {
+    enqueue(i, 0); enqueue(i, RES-1);
+    enqueue(0, i); enqueue(RES-1, i);
+  }
+  let qi = 0;
+  while (qi < queue.length) {
+    const x = queue[qi++], y = queue[qi++];
+    enqueue(x+1, y); enqueue(x-1, y);
+    enqueue(x, y+1); enqueue(x, y-1);
+  }
+
+  // Step 3: inside = not outside AND not wall
+  // Apply a small box-blur to get a smooth 0..1 field (avoids binary hard edges)
+  const raw = new Float32Array(RES * RES);
+  for (let i = 0; i < RES*RES; i++) {
+    raw[i] = (!outside[i]) ? 1.0 : 0.0; // wall pixels also count as "solid"
+  }
+
+  // 3-pass box blur to smooth the silhouette boundary
+  const blurred = new Float32Array(RES * RES);
+  const R = 2;
+  for (let gy = 0; gy < RES; gy++) {
+    for (let gx = 0; gx < RES; gx++) {
+      let sum = 0, cnt = 0;
+      for (let dy = -R; dy <= R; dy++) {
+        for (let dx = -R; dx <= R; dx++) {
+          const nx = gx+dx, ny = gy+dy;
+          if (nx >= 0 && nx < RES && ny >= 0 && ny < RES) {
+            sum += raw[ny*RES + nx]; cnt++;
+          }
+        }
+      }
+      blurred[gy*RES + gx] = sum / cnt;
+    }
+  }
+  return { mask: blurred, W: RES, H: RES };
+}
+
+// Bilinear sample of a Float32 mask at normalized coords 0..1
+function sampleMask(mask, W, H, nx, ny) {
+  const fx = Math.max(0, Math.min(0.9999, nx)) * (W - 1);
+  const fy = Math.max(0, Math.min(0.9999, ny)) * (H - 1);
+  const ix = fx|0, iy = fy|0;
+  const tx = fx - ix, ty = fy - iy;
+  const a = mask[ iy    * W + ix   ];
+  const b = mask[ iy    * W + ix+1 ];
+  const c = mask[(iy+1) * W + ix   ];
+  const d = mask[(iy+1) * W + ix+1 ];
+  return a*(1-tx)*(1-ty) + b*tx*(1-ty) + c*(1-tx)*ty + d*tx*ty;
+}
+
+// ── 3D GENERATION ──
+// Build boolean voxel volume via silhouette intersection, then extract
+// surface using simple dual-contouring (shared-vertex quads, no MC needed).
+function buildGeometry(randomAmt, seed) {
+  const GRID = Math.min(parseInt(document.getElementById('gridRes').value), 40);
+  const G1 = GRID + 1;
+  const rng = mulberry32(seed);
+
+  const fData = extractMask(canvases.front, ctxs.front);
+  const sData = extractMask(canvases.side,  ctxs.side);
+  const tData = extractMask(canvases.top,   ctxs.top);
+
+  // Count drawn pixels per view
+  const sum = arr => arr.mask.reduce((a,v) => a+v, 0);
+  const fSum = sum(fData), sSum = sum(sData), tSum = sum(tData);
+  if (fSum < 2 && sSum < 2 && tSum < 2) return null;
+
+  // Blank view = no constraint on that axis (treat as fully filled)
+  const fBlank = fSum < 2, sBlank = sSum < 2, tBlank = tSum < 2;
+
+  // ── Build smooth scalar field ──
+  // field value = product of the three view contributions (0..1)
+  // Inside the silhouette intersection = high value, outside = low value
+  const field = new Float32Array(G1 * G1 * G1);
+  for (let iz = 0; iz < G1; iz++) {
+    for (let iy = 0; iy < G1; iy++) {
+      for (let ix = 0; ix < G1; ix++) {
+        const nx = ix / GRID;  // left→right
+        const ny = iy / GRID;  // top→bottom (canvas Y)
+        const nz = iz / GRID;  // front→back (depth)
+        const f = fBlank ? 1 : sampleMask(fData.mask, fData.W, fData.H, nx, ny);
+        const s = sBlank ? 1 : sampleMask(sData.mask, sData.W, sData.H, nz, ny);
+        const t = tBlank ? 1 : sampleMask(tData.mask, tData.W, tData.H, nx, nz);
+        // Intersection: all three projections must agree the point is inside
+        field[iz*G1*G1 + iy*G1 + ix] = f * s * t;
+      }
+    }
+  }
+
+  // ── Isosurface via surface nets (simple shared-vertex approach) ──
+  // Much simpler than full Marching Cubes, produces clean quads.
+  const ISO = 0.18; // threshold: lower = larger form, higher = more conservative
+  const verts = [];   // flat xyz list
+  const quads = [];   // index quads [a,b,c,d]
+  const edgeVerts = new Map(); // edge key → vertex index
+
+  const S = 2 / GRID;
+  const OFS = -1;
+  const wx = i => OFS + i * S;
+  const wy = i => OFS + (GRID - i) * S; // flip Y: canvas top = world top
+  const wz = i => OFS + i * S;
+  const fv = (ix,iy,iz) => field[iz*G1*G1 + iy*G1 + ix];
+
+  // For each edge crossing the isosurface, compute and cache a vertex
+  function getEdgeVert(ax,ay,az, bx,by,bz) {
+    const key = `${ax},${ay},${az}-${bx},${by},${bz}`;
+    if (edgeVerts.has(key)) return edgeVerts.get(key);
+    const va = fv(ax,ay,az), vb = fv(bx,by,bz);
+    const t = (ISO - va) / (vb - va);
+    const idx = verts.length / 3;
+    let px = wx(ax) + t*(wx(bx)-wx(ax));
+    let py = wy(ay) + t*(wy(by)-wy(ay));
+    let pz = wz(az) + t*(wz(bz)-wz(az));
+    // random mutation
+    if (randomAmt > 0) {
+      const amp = randomAmt * 0.12;
+      px += (rng()-0.5) * amp;
+      py += (rng()-0.5) * amp;
+      pz += (rng()-0.5) * amp;
+    }
+    verts.push(px, py, pz);
+    edgeVerts.set(key, idx);
+    return idx;
+  }
+
+  // Walk all voxel faces; emit a quad for each face crossing the iso
+  for (let iz = 0; iz < GRID; iz++) {
+    for (let iy = 0; iy < GRID; iy++) {
+      for (let ix = 0; ix < GRID; ix++) {
+        const v = fv(ix,iy,iz);
+
+        // Check +X neighbor
+        if (ix < GRID) {
+          const vn = fv(ix+1,iy,iz);
+          if ((v > ISO) !== (vn > ISO)) {
+            // 4 edge midpoints of the YZ face between ix and ix+1
+            const a = getEdgeVert(ix,iy,iz,   ix+1,iy,iz);
+            const b = getEdgeVert(ix,iy+1,iz, ix+1,iy+1,iz);
+            const c = getEdgeVert(ix,iy+1,iz+1, ix+1,iy+1,iz+1);
+            const d = getEdgeVert(ix,iy,iz+1, ix+1,iy,iz+1);
+            if (v > ISO) quads.push(a,b,c,d); else quads.push(a,d,c,b);
+          }
+        }
+        // Check +Y neighbor
+        if (iy < GRID) {
+          const vn = fv(ix,iy+1,iz);
+          if ((v > ISO) !== (vn > ISO)) {
+            const a = getEdgeVert(ix,iy,iz,   ix,iy+1,iz);
+            const b = getEdgeVert(ix+1,iy,iz, ix+1,iy+1,iz);
+            const c = getEdgeVert(ix+1,iy,iz+1, ix+1,iy+1,iz+1);
+            const d = getEdgeVert(ix,iy,iz+1, ix,iy+1,iz+1);
+            if (v > ISO) quads.push(a,d,c,b); else quads.push(a,b,c,d);
+          }
+        }
+        // Check +Z neighbor
+        if (iz < GRID) {
+          const vn = fv(ix,iy,iz+1);
+          if ((v > ISO) !== (vn > ISO)) {
+            const a = getEdgeVert(ix,iy,iz,   ix,iy,iz+1);
+            const b = getEdgeVert(ix+1,iy,iz, ix+1,iy,iz+1);
+            const c = getEdgeVert(ix+1,iy+1,iz, ix+1,iy+1,iz+1);
+            const d = getEdgeVert(ix,iy+1,iz, ix,iy+1,iz+1);
+            if (v > ISO) quads.push(a,b,c,d); else quads.push(a,d,c,b);
+          }
+        }
+      }
+    }
+  }
+
+  if (quads.length === 0) return null;
+
+  // Convert quads → triangles
+  const triIndices = [];
+  for (let q = 0; q < quads.length; q += 4) {
+    const a = quads[q], b = quads[q+1], c = quads[q+2], d = quads[q+3];
+    triIndices.push(a,b,c, a,c,d);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setIndex(triIndices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function mulberry32(seed) {
+  let s = seed | 0;
+  return function() {
+    s += 0x6D2B79F5;
+    let t = s;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function getMaterial() {
+  if (renderMode === 'wire') {
+    return new THREE.MeshBasicMaterial({ color: 0xc8ff57, wireframe: true });
+  }
+  if (renderMode === 'clay') {
+    return new THREE.MeshLambertMaterial({ color: 0xe8d5b0, side: THREE.DoubleSide });
+  }
+  return new THREE.MeshStandardMaterial({
+    color: 0x4a6fa5,
+    roughness: 0.35,
+    metalness: 0.6,
+    side: THREE.DoubleSide,
+    envMapIntensity: 1.0
+  });
+}
+
+function generate3D(randomAmt) {
+  setStatus('generating...');
+  currentSeed = randomAmt > 0 ? Math.floor(Math.random() * 99999) : (currentSeed || 12345);
+  document.getElementById('seedDisplay').innerHTML = `seed — <span>${currentSeed}</span>`;
+
+  setTimeout(() => {
+    while (meshGroup.children.length) meshGroup.remove(meshGroup.children[0]);
+
+    const geo = buildGeometry(randomAmt / 100, currentSeed);
+    if (!geo) {
+      setStatus('no volume — draw silhouettes in all 3 views');
+      showToast('Draw shapes in FRONT, SIDE, and TOP views first');
+      return;
+    }
+
+    const mat = getMaterial();
+    mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    meshGroup.add(mesh);
+
+    // wireframe overlay for solid mode
+    if (renderMode === 'solid') {
+      const wMat = new THREE.MeshBasicMaterial({
+        color: 0x8899cc, wireframe: true, transparent: true, opacity: 0.08
+      });
+      meshGroup.add(new THREE.Mesh(geo, wMat));
+    }
+
+    meshGroup.rotation.x = 0.2;
+    meshGroup.rotation.y = 0.5;
+
+    const vCount = geo.attributes.position.count;
+    const fCount = geo.index.count / 3;
+    setStatus(`BUILT — <span>${vCount}</span> verts · <span>${fCount}</span> faces`);
+    showToast(randomAmt > 0 ? `Mutation applied · seed ${currentSeed}` : '3D generated');
+  }, 50);
+}
+
+function setStatus(html) {
+  document.getElementById('statusLine').innerHTML = html.replace(/<span>/g, '<span>').replace(/BUILT/, 'BUILT');
+  document.getElementById('statusLine').innerHTML = html;
+}
+
+// ── TOAST ──
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ── UI BINDINGS ──
+document.getElementById('brushSize').addEventListener('input', function() {
+  brushSize = parseInt(this.value);
+  document.getElementById('brushSizeVal').textContent = this.value;
+});
+document.getElementById('brushOpacity').addEventListener('input', function() {
+  brushOpacity = parseInt(this.value) / 100;
+  document.getElementById('brushOpacityVal').textContent = this.value;
+});
+document.getElementById('gridRes').addEventListener('input', function() {
+  document.getElementById('gridResVal').textContent = this.value;
+});
+document.getElementById('smoothness').addEventListener('input', function() {
+  document.getElementById('smoothnessVal').textContent = this.value;
+});
+document.getElementById('mutationAmt').addEventListener('input', function() {
+  document.getElementById('mutationAmtVal').textContent = this.value;
+});
+
+['toolPen','toolEraser','toolFill'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function() {
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    currentTool = id.replace('tool','').toLowerCase();
+  });
+});
+
+document.getElementById('toolClear1').addEventListener('click', () => {
+  const keys = Object.keys(drawingData);
+  const key = keys.find(k => drawingData[k]) || 'front';
+  const cv = canvases[key];
+  const ctx = ctxs[key];
+  drawGrid(ctx, cv.width, cv.height);
+  drawingData[key] = null;
+  showToast(`${key.toUpperCase()} view cleared`);
+});
+
+document.querySelectorAll('.color-chip').forEach(chip => {
+  chip.addEventListener('click', function() {
+    document.querySelectorAll('.color-chip').forEach(c => c.classList.remove('active'));
+    this.classList.add('active');
+    currentColor = this.dataset.color;
+    currentTool = 'pen';
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('toolPen').classList.add('active');
+  });
+});
+
+document.getElementById('generateBtn').addEventListener('click', () => generate3D(0));
+document.getElementById('randomBtn').addEventListener('click', () => {
+  const amt = parseInt(document.getElementById('mutationAmt').value);
+  currentSeed = Math.floor(Math.random() * 99999);
+  generate3D(amt);
+});
+document.getElementById('clearAllBtn').addEventListener('click', () => {
+  viewIds.forEach(v => {
+    const key = v.toLowerCase();
+    const cv = canvases[key];
+    const ctx = ctxs[key];
+    drawGrid(ctx, cv.width, cv.height);
+    drawingData[key] = null;
+  });
+  while (meshGroup && meshGroup.children.length) meshGroup.remove(meshGroup.children[0]);
+  setStatus('READY — draw silhouettes in 3 views');
+  document.getElementById('seedDisplay').innerHTML = `seed — <span>none</span>`;
+  showToast('All views cleared');
+});
+
+// render mode
+['modeSolid','modeWire','modeClay'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function() {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    renderMode = id.replace('mode','').toLowerCase();
+    if (mesh) generate3D(0);
+  });
+});
+
+// ── INIT ──
+window.addEventListener('load', () => {
+  resizeCanvases();
+  attachDrawListeners();
+  initThree();
+  setStatus('READY — draw silhouettes in 3 views');
+});
+
+window.addEventListener('resize', () => {
+  resizeCanvases();
+  viewIds.forEach(v => restoreDrawing(v.toLowerCase()));
+
+  const cell = document.getElementById('cell3d');
+  const r = cell.getBoundingClientRect();
+  renderer.setSize(r.width, r.height);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+  cv3d.style.width = r.width + 'px';
+  cv3d.style.height = r.height + 'px';
+});
+
+})();
+</script>
+</body>
+</html>
